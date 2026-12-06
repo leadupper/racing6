@@ -1,7 +1,7 @@
 {
-  "name": "KERBSTRIKE // 極速路肩 3D",
+  "name": "KERBSTRIKE",
   "short_name": "KERBSTRIKE",
-  "description": "安全、完全離線可用的 3D WebGL + WebAssembly 極速賽車遊戲（支援手機陀螺儀、觸控及電腦鍵盤手把）。",
+  "description": "公路賽車手",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
