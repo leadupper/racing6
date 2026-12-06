@@ -3,18 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
-<meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#080a0f">
-<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="KERBSTRIKE">
-<link rel="manifest" href="./manifest.json">
-<link rel="icon" type="image/png" sizes="64x64" href="./favicon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
-<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
-<title>KERBSTRIKE // 極速路肩</title>
+<title>KERBSTRIKE</title>
 <style>
   :root {
     --bg: #080a0f;
@@ -270,6 +262,17 @@
     display: flex; justify-content: space-between; align-items: flex-end; gap: 10px;
     transition: margin-bottom 0.15s ease;
   }
+  body.racing-active .hud-box,
+  body.racing-active .telemetry-cluster,
+  body.racing-active .touch-btn,
+  body.racing-active .gyro-indicator {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  body.racing-active .hud-box,
+  body.racing-active .telemetry-cluster {
+    background: rgba(8, 12, 20, 0.86);
+  }
   /* Universal Zero-Overlap Touch HUD Placement (Phones, Landscape & iPad/Tablets) */
   body.touch-active .hud-bottom {
     position: fixed; top: 106px; left: 12px; right: auto;
@@ -447,7 +450,6 @@
         <span class="pill wasm" id="wasmStatusPill">WASM 物理核心: 載入中</span>
         <span class="pill gold">CR $<span id="creditsDisplay">2500</span></span>
         <span class="pill cyan" id="driverTierPill">🏅 新秀 · 積分 <span id="champPointsDisplay">0</span></span>
-        <button class="btn btn-sm btn-cyan hidden" id="btnInstallPwa">安裝 App</button>
         <button class="btn btn-sm" id="btnSoundMenu">音效: 開</button>
       </div>
     </div>
@@ -2108,6 +2110,8 @@
   `;
 
   let mainProg = null, skyProg = null, particleProg = null;
+  let mainLocs = null, skyLocs = null, partLocs = null;
+  let _activeProg = null;
   let roadTex = null, groundTex = null, buildingTex = null, wallTex = null, shadowTex = null, tireTex = null;
   let smokeTex = null, sparkTex = null, waterTex = null;
   const MAX_PARTICLES = 560;
@@ -2135,6 +2139,57 @@
     mainProg = createProgram(MAIN_VS, MAIN_FS);
     skyProg = createProgram(SKY_VS, SKY_FS);
     particleProg = createProgram(PARTICLE_VS, PARTICLE_FS);
+
+    mainLocs = {
+      aPos: gl.getAttribLocation(mainProg, 'aPos'),
+      aNormal: gl.getAttribLocation(mainProg, 'aNormal'),
+      aUV: gl.getAttribLocation(mainProg, 'aUV'),
+      aColor: gl.getAttribLocation(mainProg, 'aColor'),
+      uMVP: gl.getUniformLocation(mainProg, 'uMVP'),
+      uModel: gl.getUniformLocation(mainProg, 'uModel'),
+      uCamPos: gl.getUniformLocation(mainProg, 'uCamPos'),
+      uSunDir: gl.getUniformLocation(mainProg, 'uSunDir'),
+      uSunColor: gl.getUniformLocation(mainProg, 'uSunColor'),
+      uSkyColor: gl.getUniformLocation(mainProg, 'uSkyColor'),
+      uGroundColor: gl.getUniformLocation(mainProg, 'uGroundColor'),
+      uFogColor: gl.getUniformLocation(mainProg, 'uFogColor'),
+      uFogDensity: gl.getUniformLocation(mainProg, 'uFogDensity'),
+      uShininess: gl.getUniformLocation(mainProg, 'uShininess'),
+      uSpecStrength: gl.getUniformLocation(mainProg, 'uSpecStrength'),
+      uFresnel: gl.getUniformLocation(mainProg, 'uFresnel'),
+      uUseTex: gl.getUniformLocation(mainProg, 'uUseTex'),
+      uMatType: gl.getUniformLocation(mainProg, 'uMatType'),
+      uAlphaMode: gl.getUniformLocation(mainProg, 'uAlphaMode'),
+      uEmissive: gl.getUniformLocation(mainProg, 'uEmissive'),
+      uColorTint: gl.getUniformLocation(mainProg, 'uColorTint'),
+      uHeadPos: gl.getUniformLocation(mainProg, 'uHeadPos'),
+      uHeadDir: gl.getUniformLocation(mainProg, 'uHeadDir'),
+      uTailPos: gl.getUniformLocation(mainProg, 'uTailPos'),
+      uBrakeGlow: gl.getUniformLocation(mainProg, 'uBrakeGlow'),
+      uTime: gl.getUniformLocation(mainProg, 'uTime'),
+      uRoadWet: gl.getUniformLocation(mainProg, 'uRoadWet'),
+      uTex: gl.getUniformLocation(mainProg, 'uTex')
+    };
+    skyLocs = {
+      aPos: gl.getAttribLocation(skyProg, 'aPos'),
+      uMVP: gl.getUniformLocation(skyProg, 'uMVP'),
+      uSkyTop: gl.getUniformLocation(skyProg, 'uSkyTop'),
+      uSkyBot: gl.getUniformLocation(skyProg, 'uSkyBot'),
+      uSunDir: gl.getUniformLocation(skyProg, 'uSunDir'),
+      uSunColor: gl.getUniformLocation(skyProg, 'uSunColor'),
+      uNight: gl.getUniformLocation(skyProg, 'uNight')
+    };
+    partLocs = {
+      aPos: gl.getAttribLocation(particleProg, 'aPos'),
+      aUV: gl.getAttribLocation(particleProg, 'aUV'),
+      aColor: gl.getAttribLocation(particleProg, 'aColor'),
+      uVP: gl.getUniformLocation(particleProg, 'uVP'),
+      uCamPos: gl.getUniformLocation(particleProg, 'uCamPos'),
+      uFogColor: gl.getUniformLocation(particleProg, 'uFogColor'),
+      uFogDensity: gl.getUniformLocation(particleProg, 'uFogDensity'),
+      uAdditive: gl.getUniformLocation(particleProg, 'uAdditive'),
+      uTex: gl.getUniformLocation(particleProg, 'uTex')
+    };
 
     // Procedural Soft Volumetric Smoke Puff Texture (100% offline)
     smokeTex = makeProceduralTexture((ctx, s) => {
@@ -2622,35 +2677,31 @@
   }
 
   function drawMesh(mesh, mvp, model, opts={}) {
-    gl.useProgram(mainProg);
-    const bindAttr = (name, buf, size) => {
-      const loc = gl.getAttribLocation(mainProg, name);
-      if (loc < 0) return;
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
-    };
-    bindAttr('aPos', mesh.vboPos, 3);
-    bindAttr('aNormal', mesh.vboNorm, 3);
-    bindAttr('aUV', mesh.vboUV, 2);
-    bindAttr('aColor', mesh.vboCol, 3);
+    if (_activeProg !== mainProg) { gl.useProgram(mainProg); _activeProg = mainProg; }
+    const L = mainLocs;
+    if (L.aPos >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboPos); gl.enableVertexAttribArray(L.aPos); gl.vertexAttribPointer(L.aPos, 3, gl.FLOAT, false, 0, 0); }
+    if (L.aNormal >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboNorm); gl.enableVertexAttribArray(L.aNormal); gl.vertexAttribPointer(L.aNormal, 3, gl.FLOAT, false, 0, 0); }
+    if (L.aUV >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboUV); gl.enableVertexAttribArray(L.aUV); gl.vertexAttribPointer(L.aUV, 2, gl.FLOAT, false, 0, 0); }
+    if (L.aColor >= 0) { gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vboCol); gl.enableVertexAttribArray(L.aColor); gl.vertexAttribPointer(L.aColor, 3, gl.FLOAT, false, 0, 0); }
 
-    gl.uniformMatrix4fv(gl.getUniformLocation(mainProg, 'uMVP'), false, mvp);
-    gl.uniformMatrix4fv(gl.getUniformLocation(mainProg, 'uModel'), false, model);
-    gl.uniform1f(gl.getUniformLocation(mainProg, 'uShininess'), opts.shininess ?? 32.0);
-    gl.uniform1f(gl.getUniformLocation(mainProg, 'uSpecStrength'), opts.spec ?? 0.45);
-    gl.uniform1f(gl.getUniformLocation(mainProg, 'uFresnel'), opts.fresnel ?? 0.2);
-    gl.uniform1f(gl.getUniformLocation(mainProg, 'uUseTex'), opts.tex ? 1.0 : 0.0);
-    gl.uniform1f(gl.getUniformLocation(mainProg, 'uMatType'), opts.matType ?? 0.0);
-    gl.uniform1f(gl.getUniformLocation(mainProg, 'uAlphaMode'), opts.alphaMode ? 1.0 : 0.0);
-    const em = opts.emissive || [0,0,0];
-    gl.uniform3f(gl.getUniformLocation(mainProg, 'uEmissive'), em[0], em[1], em[2]);
-    const tint = opts.tint || [1, 1, 1];
-    gl.uniform3f(gl.getUniformLocation(mainProg, 'uColorTint'), tint[0], tint[1], tint[2]);
+    gl.uniformMatrix4fv(L.uMVP, false, mvp);
+    gl.uniformMatrix4fv(L.uModel, false, model);
+    gl.uniform1f(L.uShininess, opts.shininess ?? 32.0);
+    gl.uniform1f(L.uSpecStrength, opts.spec ?? 0.45);
+    gl.uniform1f(L.uFresnel, opts.fresnel ?? 0.2);
+    gl.uniform1f(L.uUseTex, opts.tex ? 1.0 : 0.0);
+    gl.uniform1f(L.uMatType, opts.matType ?? 0.0);
+    gl.uniform1f(L.uAlphaMode, opts.alphaMode ? 1.0 : 0.0);
+    const em = opts.emissive;
+    if (em) gl.uniform3f(L.uEmissive, em[0], em[1], em[2]);
+    else gl.uniform3f(L.uEmissive, 0, 0, 0);
+    const tint = opts.tint;
+    if (tint) gl.uniform3f(L.uColorTint, tint[0], tint[1], tint[2]);
+    else gl.uniform3f(L.uColorTint, 1, 1, 1);
     if (opts.tex) {
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, opts.tex);
-      gl.uniform1i(gl.getUniformLocation(mainProg, 'uTex'), 0);
+      gl.uniform1i(L.uTex, 0);
     }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
     gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
@@ -4368,7 +4419,7 @@
 
   const keys = {};
   const touchInput = { left: false, right: false, gas: false, brake: false, drift: false, nitro: false };
-  const gyro = { enabled: false, active: false, rawGamma: 0, zeroOffset: 0, steerVal: 0 };
+  const gyro = { enabled: false, active: false, hasData: false, listenerAttached: false, rawGamma: 0, zeroOffset: 0, steerVal: 0, watchdog: null };
 
   // =========================================================================
   // GAMEPAD / CONTROLLER SUPPORT (Xbox, DualSense/DS4, Bluetooth Controllers)
@@ -4561,25 +4612,30 @@
     }
   }
 
-  function closestTrackNode(pos, hintIdx) {
+  function closestTrackNodeXYZ(px, py, pz, hintIdx, minOff = -8, maxOff = 14) {
     const nodes = currentTrack.nodes;
     const n = currentTrack.total;
     let bestIdx = hintIdx;
     let bestDist = Infinity;
-    for (let offset = -8; offset <= 14; offset++) {
+    for (let offset = minOff; offset <= maxOff; offset++) {
       const idx = (hintIdx + offset + n) % n;
       const p = nodes[idx].pos;
-      const dy = (pos[1] !== undefined) ? (pos[1] - p[1]) : 0;
-      const d = (pos[0]-p[0])**2 + (pos[2]-p[2])**2 + dy * dy * 0.85;
+      const dy = py !== undefined ? (py - p[1]) : 0;
+      const dx = px - p[0], dz = pz - p[2];
+      const d = dx * dx + dz * dz + dy * dy * 0.85;
       if (d < bestDist) { bestDist = d; bestIdx = idx; }
     }
     return bestIdx;
   }
 
-  function sampleRoadHeight(x, z, hintIdx, halfW) {
+  function closestTrackNode(pos, hintIdx) {
+    return closestTrackNodeXYZ(pos[0], pos[1], pos[2], hintIdx, -8, 14);
+  }
+
+  function sampleRoadHeight(x, z, hintIdx, halfW, exactIdx = false) {
     const nodes = currentTrack.nodes;
     const n = currentTrack.total;
-    const idx = closestTrackNode([x, nodes[hintIdx].pos[1], z], hintIdx);
+    const idx = exactIdx ? hintIdx : closestTrackNodeXYZ(x, nodes[hintIdx].pos[1], z, hintIdx, -3, 3);
     const cur = nodes[idx];
     const nxt = nodes[(idx + 1) % n];
     const prv = nodes[(idx - 1 + n) % n];
@@ -4737,6 +4793,7 @@
     const calibBtn = document.getElementById('btnHudGyroCalib');
 
     if (racePhase === 'racing' || racePhase === 'countdown') {
+      document.body.classList.add('racing-active');
       document.body.classList.toggle('touch-active', isTouch);
       if (isTouch) overlay.classList.remove('hidden');
       else overlay.classList.add('hidden');
@@ -4754,7 +4811,7 @@
         calibBtn.style.display = 'none';
       }
     } else {
-      document.body.classList.remove('touch-active', 'gyro-active');
+      document.body.classList.remove('racing-active', 'touch-active', 'gyro-active');
       overlay.classList.add('hidden');
     }
   }
@@ -5096,11 +5153,11 @@
 
     car.pos[0] += car.vel[0] * dt;
     car.pos[2] += car.vel[2] * dt;
-    const hCenter = sampleRoadHeight(car.pos[0], car.pos[2], car.trackIdx, halfW);
+    const hCenter = sampleRoadHeight(car.pos[0], car.pos[2], car.trackIdx, halfW, true);
     const hFront  = sampleRoadHeight(car.pos[0] + nfX * 1.35, car.pos[2] + nfZ * 1.35, car.trackIdx, halfW);
     const hRear   = sampleRoadHeight(car.pos[0] - nfX * 1.35, car.pos[2] - nfZ * 1.35, car.trackIdx, halfW);
-    const hLeft   = sampleRoadHeight(car.pos[0] - nrX * 0.90, car.pos[2] - nrZ * 0.90, car.trackIdx, halfW);
-    const hRight  = sampleRoadHeight(car.pos[0] + nrX * 0.90, car.pos[2] + nrZ * 0.90, car.trackIdx, halfW);
+    const hLeft   = sampleRoadHeight(car.pos[0] - nrX * 0.90, car.pos[2] - nrZ * 0.90, car.trackIdx, halfW, true);
+    const hRight  = sampleRoadHeight(car.pos[0] + nrX * 0.90, car.pos[2] + nrZ * 0.90, car.trackIdx, halfW, true);
     const surfaceY = Math.max(hCenter, (hFront + hRear) * 0.5, (hLeft + hRight) * 0.5) + 0.05;
     const slopeVy = Math.max(-20, Math.min(22, (surfaceY - car.prevProjY) / Math.max(0.001, dt)));
     if (!car.airborne) {
@@ -5449,14 +5506,13 @@
     const bankLift = Math.sin(bankAngle) * Math.max(-halfW, Math.min(halfW, curLat));
     const yCenter = node.pos[1] + (nextNode.pos[1] - node.pos[1]) * tSeg + bankLift;
 
-    // Sample road surface at front and rear axle positions so long buses/trucks NEVER sink into hills or dips
+    // Smoothly interpolate road surface at front and rear axle positions (prevents discrete node bouncing on slopes!)
     const axSpan = tc.vType === 'bus' ? 2.75 : (tc.vType === 'truck' ? 2.25 : 1.32);
-    const fIdx = closestTrackNode([tc.pos[0] + fx * axSpan, yCenter, tc.pos[2] + fz * axSpan], tc.trackIdx);
-    const rIdx = closestTrackNode([tc.pos[0] - fx * axSpan, yCenter, tc.pos[2] - fz * axSpan], tc.trackIdx);
-    const yFront = nodes[fIdx].pos[1] + Math.sin(nodes[fIdx].bank || 0) * curLat;
-    const yRear  = nodes[rIdx].pos[1] + Math.sin(nodes[rIdx].bank || 0) * curLat;
+    const yFront = sampleRoadHeight(tc.pos[0] + fx * axSpan, tc.pos[2] + fz * axSpan, tc.trackIdx, halfW);
+    const yRear  = sampleRoadHeight(tc.pos[0] - fx * axSpan, tc.pos[2] - fz * axSpan, tc.trackIdx, halfW);
     tc.pos[1] = Math.max(yCenter, (yFront + yRear) * 0.5) + 0.04;
-    tc.pitch = -Math.atan2(yFront - yRear, axSpan * 2.0);
+    const targetPitch = -Math.atan2(yFront - yRear, axSpan * 2.0);
+    tc.pitch += (targetPitch - tc.pitch) * Math.min(1, dt * 14);
     const nrX = Math.cos(tc.yaw), nrZ = -Math.sin(tc.yaw);
     tc.roll = (nrX * node.right[0] + nrZ * node.right[2]) * bankAngle;
     tc.wheelSpin += tc.speed * dt * 2.4;
@@ -5624,8 +5680,10 @@
     }
 
     // Collisions against Highway Traffic & Police Interceptors
-    const obstacles = [...trafficCars, ...policeCars];
-    if (obstacles.length > 0) {
+    const _obsLists = [trafficCars, policeCars];
+    for (let li = 0; li < 2; li++) {
+      const obstacles = _obsLists[li];
+      if (obstacles.length === 0) continue;
       for (const a of cars) {
         const afx = Math.sin(a.yaw), afz = Math.cos(a.yaw);
         for (const b of obstacles) {
@@ -5760,39 +5818,71 @@
   });
   window.addEventListener('pointerup', () => { garageDragging = false; });
 
-  function renderCar(car, vp) {
-    const model = Mat4.create();
-    Mat4.fromTransform(model, car.pos, car.yaw, car.pitch, car.roll);
-    const mvp = Mat4.create();
-    Mat4.multiply(mvp, vp, model);
+  const _mModel = Mat4.create(), _mMvp = Mat4.create();
+  const _mShadowModel = Mat4.create(), _mShadowMvp = Mat4.create();
+  const _mWheelLocal = Mat4.create(), _mWheelWorld = Mat4.create(), _mWheelMvp = Mat4.create();
+  const _mDebrisModel = Mat4.create(), _mDebrisMvp = Mat4.create();
+  const _mProj = Mat4.create(), _mView = Mat4.create(), _mVp = Mat4.create();
+  const _mSkyModel = Mat4.create(), _mSkyMvp = Mat4.create(), _mIdent = Mat4.create();
+  const _defaultWheelOffsets = [
+    [-0.95, 0.35,  1.35, true],
+    [ 0.95, 0.35,  1.35, true],
+    [-0.96, 0.35, -1.35, false],
+    [ 0.96, 0.35, -1.35, false]
+  ];
+  const _wPosTmp = [0, 0, 0];
+  const _hlEmissive = [0.85, 0.92, 1.0];
+  const _tlBrakeEm = [1.65, 0.14, 0.14], _tlIdleEm = [0.58, 0.05, 0.05];
+  const _indOnEm = [3.2, 1.45, 0.05], _indOffEm = [0.14, 0.06, 0.01];
+  const _srOnEm = [2.6, 0.08, 0.10], _srOffEm = [0.25, 0.02, 0.02];
+  const _sbOnEm = [0.12, 0.45, 2.8], _sbOffEm = [0.02, 0.05, 0.28];
+  const _visibleVehicles = [];
 
-    // Soft alpha-blended contact shadow
+  function isObjVisible(pos, camX, camY, camZ, fwdX, fwdY, fwdZ, maxDistSq, padBack = 10) {
+    const dx = pos[0] - camX, dy = pos[1] - camY, dz = pos[2] - camZ;
+    const distSq = dx * dx + dy * dy + dz * dz;
+    if (distSq > maxDistSq) return false;
+    if (distSq < 196.0) return true; // Always visible within 14m
+    return (dx * fwdX + dy * fwdY + dz * fwdZ) > -padBack;
+  }
+
+  function renderCarShadow(car, vp) {
     if (car.meshes.shadow && shadowTex) {
-      const sm = Mat4.create();
-      Mat4.fromTransform(sm, car.pos, car.yaw, 0, 0);
-      const smvp = Mat4.create();
-      Mat4.multiply(smvp, vp, sm);
+      Mat4.fromTransform(_mShadowModel, car.pos, car.yaw, 0, 0);
+      Mat4.multiply(_mShadowMvp, vp, _mShadowModel);
+      drawMesh(car.meshes.shadow, _mShadowMvp, _mShadowModel, { tex: shadowTex, alphaMode: true });
+    }
+  }
+
+  function renderCar(car, vp, drawShadowInline = false, nowMs = 0) {
+    if (drawShadowInline && car.meshes.shadow && shadowTex) {
+      Mat4.fromTransform(_mShadowModel, car.pos, car.yaw, 0, 0);
+      Mat4.multiply(_mShadowMvp, vp, _mShadowModel);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.depthMask(false);
-      drawMesh(car.meshes.shadow, smvp, sm, { tex: shadowTex, alphaMode: true });
+      drawMesh(car.meshes.shadow, _mShadowMvp, _mShadowModel, { tex: shadowTex, alphaMode: true });
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
 
-    drawMesh(car.meshes.body, mvp, model, { shininess: 150, spec: 1.35, fresnel: 0.82, matType: 1.0 });
+    Mat4.fromTransform(_mModel, car.pos, car.yaw, car.pitch, car.roll);
+    Mat4.multiply(_mMvp, vp, _mModel);
+
+    drawMesh(car.meshes.body, _mMvp, _mModel, { shininess: 150, spec: 1.35, fresnel: 0.82, matType: 1.0 });
     if (car.meshes.carbon) {
-      drawMesh(car.meshes.carbon, mvp, model, { shininess: 72, spec: 0.58, fresnel: 0.34, matType: 3.0 });
+      drawMesh(car.meshes.carbon, _mMvp, _mModel, { shininess: 72, spec: 0.58, fresnel: 0.34, matType: 3.0 });
     }
-    drawMesh(car.meshes.glass, mvp, model, { shininess: 190, spec: 1.45, fresnel: 0.96, matType: 4.0 });
-    drawMesh(car.meshes.headLights, mvp, model, { emissive: [0.85, 0.92, 1.0] });
-    drawMesh(car.meshes.tailLights, mvp, model, { emissive: car.braking ? [1.65, 0.14, 0.14] : [0.58, 0.05, 0.05] });
+    drawMesh(car.meshes.glass, _mMvp, _mModel, { shininess: 190, spec: 1.45, fresnel: 0.96, matType: 4.0 });
+    drawMesh(car.meshes.headLights, _mMvp, _mModel, { emissive: _hlEmissive });
+    drawMesh(car.meshes.tailLights, _mMvp, _mModel, { emissive: car.braking ? _tlBrakeEm : _tlIdleEm });
     if (car.meshes.indLeft && car.meshes.indRight) {
-      const indBlink = (performance.now() % 440) < 300;
+      const tNow = nowMs || performance.now();
+      const indBlink = (tNow % 440) < 300;
       const leftOn = (car.turnSignal === 1 || car.hazardLights) && indBlink;
       const rightOn = (car.turnSignal === -1 || car.hazardLights) && indBlink;
-      drawMesh(car.meshes.indLeft, mvp, model, { emissive: leftOn ? [3.2, 1.45, 0.05] : [0.14, 0.06, 0.01] });
-      drawMesh(car.meshes.indRight, mvp, model, { emissive: rightOn ? [3.2, 1.45, 0.05] : [0.14, 0.06, 0.01] });
+      drawMesh(car.meshes.indLeft, _mMvp, _mModel, { emissive: leftOn ? _indOnEm : _indOffEm });
+      drawMesh(car.meshes.indRight, _mMvp, _mModel, { emissive: rightOn ? _indOnEm : _indOffEm });
     }
     if (car.braking && car.speed > 5 && sparkTex && Math.random() < 0.65) {
       const ffx = Math.sin(car.yaw), ffz = Math.cos(car.yaw);
@@ -5805,41 +5895,38 @@
     }
 
     if (car.meshes.sirenRed && car.meshes.sirenBlue) {
-      const flash = Math.sin(performance.now() * 0.026) > 0;
-      drawMesh(car.meshes.sirenRed, mvp, model, { emissive: flash ? [2.6, 0.08, 0.10] : [0.25, 0.02, 0.02] });
-      drawMesh(car.meshes.sirenBlue, mvp, model, { emissive: !flash ? [0.12, 0.45, 2.8] : [0.02, 0.05, 0.28] });
+      const flash = Math.sin((nowMs || performance.now()) * 0.026) > 0;
+      drawMesh(car.meshes.sirenRed, _mMvp, _mModel, { emissive: flash ? _srOnEm : _srOffEm });
+      drawMesh(car.meshes.sirenBlue, _mMvp, _mModel, { emissive: !flash ? _sbOnEm : _sbOffEm });
     }
 
-    const wheelOffsets = car.wheelOffsets || [
-      [-0.95, 0.35, 1.35, true],
-      [ 0.95, 0.35, 1.35, true],
-      [-0.96, 0.35, -1.35, false],
-      [ 0.96, 0.35, -1.35, false]
-    ];
-    for (const [wx, wy, wz, front] of wheelOffsets) {
-      const wLocal = Mat4.create();
-      Mat4.fromTransform(wLocal, [wx, wy, wz], front ? car.steerAngle : 0, car.wheelSpin, 0);
-      const wWorld = Mat4.create();
-      Mat4.multiply(wWorld, model, wLocal);
-      const wMvp = Mat4.create();
-      Mat4.multiply(wMvp, vp, wWorld);
+    const wheelOffsets = car.wheelOffsets || _defaultWheelOffsets;
+    for (let wi = 0; wi < wheelOffsets.length; wi++) {
+      const wo = wheelOffsets[wi];
+      _wPosTmp[0] = wo[0]; _wPosTmp[1] = wo[1]; _wPosTmp[2] = wo[2];
+      Mat4.fromTransform(_mWheelLocal, _wPosTmp, wo[3] ? car.steerAngle : 0, car.wheelSpin, 0);
+      Mat4.multiply(_mWheelWorld, _mModel, _mWheelLocal);
+      Mat4.multiply(_mWheelMvp, vp, _mWheelWorld);
       if (car.meshes.tire) {
-        drawMesh(car.meshes.tire, wMvp, wWorld, { tex: tireTex, matType: 7.0, shininess: 18, spec: 0.22, fresnel: 0.08 });
+        drawMesh(car.meshes.tire, _mWheelMvp, _mWheelWorld, { tex: tireTex, matType: 7.0, shininess: 18, spec: 0.22, fresnel: 0.08 });
       }
-      drawMesh(car.meshes.wheel, wMvp, wWorld, { shininess: 110, spec: 0.92, fresnel: 0.52 });
+      drawMesh(car.meshes.wheel, _mWheelMvp, _mWheelWorld, { shininess: 110, spec: 0.92, fresnel: 0.52 });
     }
   }
 
+  let _speedCanvasDirty = false;
   function renderScene(dt) {
     if (!gl) return;
+    _activeProg = null;
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0.05, 0.07, 0.11, 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
     const aspect = canvas.width / Math.max(1, canvas.height);
-    const proj = Mat4.create();
-    const view = Mat4.create();
-    const vp = Mat4.create();
+    const proj = _mProj;
+    const view = _mView;
+    const vp = _mVp;
+    const nowMs = performance.now();
 
     if (racePhase === 'menu') {
       if (!garageCarMeshes) {
@@ -5879,25 +5966,27 @@
       Mat4.multiply(vp, proj, view);
 
       gl.useProgram(mainProg);
-      gl.uniform3f(gl.getUniformLocation(mainProg, 'uCamPos'), eye[0], eye[1], eye[2]);
-      gl.uniform3f(gl.getUniformLocation(mainProg, 'uSunDir'), 0.6, 0.9, 0.5);
-      gl.uniform3f(gl.getUniformLocation(mainProg, 'uSunColor'), 1.0, 0.96, 0.92);
-      gl.uniform3f(gl.getUniformLocation(mainProg, 'uSkyColor'), 0.25, 0.42, 0.65);
-      gl.uniform3f(gl.getUniformLocation(mainProg, 'uGroundColor'), 0.12, 0.14, 0.18);
-      gl.uniform3f(gl.getUniformLocation(mainProg, 'uFogColor'), 0.05, 0.07, 0.11);
-      gl.uniform1f(gl.getUniformLocation(mainProg, 'uFogDensity'), 0.015);
-      gl.uniform3f(gl.getUniformLocation(mainProg, 'uHeadPos'), eye[0], eye[1], eye[2]);
-      gl.uniform3f(gl.getUniformLocation(mainProg, 'uHeadDir'), -eye[0], -0.2, -eye[2]);
-      gl.uniform3f(gl.getUniformLocation(mainProg, 'uTailPos'), 0, -50, 0);
-      gl.uniform1f(gl.getUniformLocation(mainProg, 'uBrakeGlow'), 0.0);
-      gl.uniform1f(gl.getUniformLocation(mainProg, 'uTime'), performance.now() * 0.001);
-      gl.uniform1f(gl.getUniformLocation(mainProg, 'uRoadWet'), 0.0);
+      _activeProg = mainProg;
+      const ML = mainLocs;
+      gl.uniform3f(ML.uCamPos, eye[0], eye[1], eye[2]);
+      gl.uniform3f(ML.uSunDir, 0.6, 0.9, 0.5);
+      gl.uniform3f(ML.uSunColor, 1.0, 0.96, 0.92);
+      gl.uniform3f(ML.uSkyColor, 0.25, 0.42, 0.65);
+      gl.uniform3f(ML.uGroundColor, 0.12, 0.14, 0.18);
+      gl.uniform3f(ML.uFogColor, 0.05, 0.07, 0.11);
+      gl.uniform1f(ML.uFogDensity, 0.015);
+      gl.uniform3f(ML.uHeadPos, eye[0], eye[1], eye[2]);
+      gl.uniform3f(ML.uHeadDir, -eye[0], -0.2, -eye[2]);
+      gl.uniform3f(ML.uTailPos, 0, -50, 0);
+      gl.uniform1f(ML.uBrakeGlow, 0.0);
+      gl.uniform1f(ML.uTime, nowMs * 0.001);
+      gl.uniform1f(ML.uRoadWet, 0.0);
 
       const dummyCar = {
         pos: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, steerAngle: 0.22, wheelSpin: 0,
         braking: false, meshes: garageCarMeshes
       };
-      renderCar(dummyCar, vp);
+      renderCar(dummyCar, vp, true, nowMs);
       if (usedScissor) {
         gl.disable(gl.SCISSOR_TEST);
         gl.viewport(0, 0, canvas.width, canvas.height);
@@ -5955,52 +6044,53 @@
     if (skyMesh) {
       gl.depthMask(false);
       gl.useProgram(skyProg);
-      const skyModel = Mat4.create();
-      Mat4.fromTransform(skyModel, camPos, 0, 0, 0);
-      const skyMvp = Mat4.create();
-      Mat4.multiply(skyMvp, vp, skyModel);
-      const posLoc = gl.getAttribLocation(skyProg, 'aPos');
+      _activeProg = skyProg;
+      Mat4.fromTransform(_mSkyModel, camPos, 0, 0, 0);
+      Mat4.multiply(_mSkyMvp, vp, _mSkyModel);
+      const SL = skyLocs;
       gl.bindBuffer(gl.ARRAY_BUFFER, skyMesh.vbo);
-      gl.enableVertexAttribArray(posLoc);
-      gl.vertexAttribPointer(posLoc, 3, gl.FLOAT, false, 0, 0);
-      gl.uniformMatrix4fv(gl.getUniformLocation(skyProg, 'uMVP'), false, skyMvp);
-      gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSkyTop'), tdef.skyTop);
-      gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSkyBot'), tdef.skyBot);
-      gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSunDir'), tdef.sunDir);
-      gl.uniform3fv(gl.getUniformLocation(skyProg, 'uSunColor'), tdef.sunColor);
-      gl.uniform1f(gl.getUniformLocation(skyProg, 'uNight'), tdef.theme === 'night' ? 1.0 : 0.0);
+      gl.enableVertexAttribArray(SL.aPos);
+      gl.vertexAttribPointer(SL.aPos, 3, gl.FLOAT, false, 0, 0);
+      gl.uniformMatrix4fv(SL.uMVP, false, _mSkyMvp);
+      gl.uniform3fv(SL.uSkyTop, tdef.skyTop);
+      gl.uniform3fv(SL.uSkyBot, tdef.skyBot);
+      gl.uniform3fv(SL.uSunDir, tdef.sunDir);
+      gl.uniform3fv(SL.uSunColor, tdef.sunColor);
+      gl.uniform1f(SL.uNight, tdef.theme === 'night' ? 1.0 : 0.0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, skyMesh.ibo);
       gl.drawElements(gl.TRIANGLES, skyMesh.count, gl.UNSIGNED_SHORT, 0);
       gl.depthMask(true);
     }
 
     gl.useProgram(mainProg);
-    gl.uniform3f(gl.getUniformLocation(mainProg, 'uCamPos'), camPos[0], camPos[1], camPos[2]);
-    gl.uniform3fv(gl.getUniformLocation(mainProg, 'uSunDir'), tdef.sunDir);
-    gl.uniform3fv(gl.getUniformLocation(mainProg, 'uSunColor'), tdef.sunColor);
-    gl.uniform3fv(gl.getUniformLocation(mainProg, 'uSkyColor'), tdef.skyBot);
-    gl.uniform3fv(gl.getUniformLocation(mainProg, 'uGroundColor'), tdef.groundColor);
-    gl.uniform3fv(gl.getUniformLocation(mainProg, 'uFogColor'), tdef.fogColor);
-    gl.uniform1f(gl.getUniformLocation(mainProg, 'uFogDensity'), tdef.fogDensity);
-    gl.uniform3f(gl.getUniformLocation(mainProg, 'uHeadPos'), player.pos[0] + fwdX * 1.8, player.pos[1] + 0.7, player.pos[2] + fwdZ * 1.8);
-    gl.uniform3f(gl.getUniformLocation(mainProg, 'uHeadDir'), fwdX, -0.06, fwdZ);
-    gl.uniform3f(gl.getUniformLocation(mainProg, 'uTailPos'), player.pos[0] - fwdX * 2.2, player.pos[1] + 0.45, player.pos[2] - fwdZ * 2.2);
-    gl.uniform1f(gl.getUniformLocation(mainProg, 'uBrakeGlow'), player.braking ? 1.0 : 0.0);
-    gl.uniform1f(gl.getUniformLocation(mainProg, 'uTime'), performance.now() * 0.001);
-    gl.uniform1f(gl.getUniformLocation(mainProg, 'uRoadWet'), tdef.roadWet || 0.0);
+    _activeProg = mainProg;
+    const ML = mainLocs;
+    gl.uniform3f(ML.uCamPos, camPos[0], camPos[1], camPos[2]);
+    gl.uniform3fv(ML.uSunDir, tdef.sunDir);
+    gl.uniform3fv(ML.uSunColor, tdef.sunColor);
+    gl.uniform3fv(ML.uSkyColor, tdef.skyBot);
+    gl.uniform3fv(ML.uGroundColor, tdef.groundColor);
+    gl.uniform3fv(ML.uFogColor, tdef.fogColor);
+    gl.uniform1f(ML.uFogDensity, tdef.fogDensity);
+    gl.uniform3f(ML.uHeadPos, player.pos[0] + fwdX * 1.8, player.pos[1] + 0.7, player.pos[2] + fwdZ * 1.8);
+    gl.uniform3f(ML.uHeadDir, fwdX, -0.06, fwdZ);
+    gl.uniform3f(ML.uTailPos, player.pos[0] - fwdX * 2.2, player.pos[1] + 0.45, player.pos[2] - fwdZ * 2.2);
+    gl.uniform1f(ML.uBrakeGlow, player.braking ? 1.0 : 0.0);
+    gl.uniform1f(ML.uTime, nowMs * 0.001);
+    gl.uniform1f(ML.uRoadWet, tdef.roadWet || 0.0);
     if (tdef.weather === 'storm') {
       if (Math.random() < 0.006) window._lightning = 1.0;
       if (window._lightning > 0.01) {
         const fl = window._lightning;
-        gl.uniform3f(gl.getUniformLocation(mainProg, 'uSunColor'), tdef.sunColor[0]+fl*1.2, tdef.sunColor[1]+fl*1.3, tdef.sunColor[2]+fl*1.5);
-        gl.uniform3f(gl.getUniformLocation(mainProg, 'uSkyColor'), tdef.skyBot[0]+fl*0.6, tdef.skyBot[1]+fl*0.65, tdef.skyBot[2]+fl*0.8);
+        gl.uniform3f(ML.uSunColor, tdef.sunColor[0]+fl*1.2, tdef.sunColor[1]+fl*1.3, tdef.sunColor[2]+fl*1.5);
+        gl.uniform3f(ML.uSkyColor, tdef.skyBot[0]+fl*0.6, tdef.skyBot[1]+fl*0.65, tdef.skyBot[2]+fl*0.8);
         window._lightning *= Math.exp(-9.0 * dt);
       }
     } else {
       window._lightning = 0;
     }
 
-    const ident = Mat4.create();
+    const ident = _mIdent;
     drawMesh(trackMeshes.ground, vp, ident, { tex: groundTex, shininess: 6, spec: 0.06, fresnel: 0.02, matType: 6.0 });
     drawMesh(trackMeshes.road, vp, ident, { tex: roadTex, shininess: 48, spec: 0.45, fresnel: 0.18, matType: 2.0 });
     drawMesh(trackMeshes.kerbs, vp, ident, { shininess: 14, spec: 0.22, fresnel: 0.02 });
@@ -6036,21 +6126,22 @@
       }
       if (sc > 0) {
         gl.useProgram(particleProg);
-        gl.uniformMatrix4fv(gl.getUniformLocation(particleProg, 'uVP'), false, vp);
-        gl.uniform3f(gl.getUniformLocation(particleProg, 'uCamPos'), camPos[0], camPos[1], camPos[2]);
-        gl.uniform3fv(gl.getUniformLocation(particleProg, 'uFogColor'), tdef.fogColor);
-        gl.uniform1f(gl.getUniformLocation(particleProg, 'uFogDensity'), tdef.fogDensity);
-        gl.uniform1f(gl.getUniformLocation(particleProg, 'uAdditive'), 0.0);
+        _activeProg = particleProg;
+        const PL = partLocs;
+        gl.uniformMatrix4fv(PL.uVP, false, vp);
+        gl.uniform3f(PL.uCamPos, camPos[0], camPos[1], camPos[2]);
+        gl.uniform3fv(PL.uFogColor, tdef.fogColor);
+        gl.uniform1f(PL.uFogDensity, tdef.fogDensity);
+        gl.uniform1f(PL.uAdditive, 0.0);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, shadowTex);
-        gl.uniform1i(gl.getUniformLocation(particleProg, 'uTex'), 0);
+        gl.uniform1i(PL.uTex, 0);
         gl.bindBuffer(gl.ARRAY_BUFFER, particleVBO);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, particleIBO);
         const stride = 36;
-        const lp = gl.getAttribLocation(particleProg, 'aPos'), lu = gl.getAttribLocation(particleProg, 'aUV'), lc = gl.getAttribLocation(particleProg, 'aColor');
-        if (lp >= 0) { gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, stride, 0); }
-        if (lu >= 0) { gl.enableVertexAttribArray(lu); gl.vertexAttribPointer(lu, 2, gl.FLOAT, false, stride, 12); }
-        if (lc >= 0) { gl.enableVertexAttribArray(lc); gl.vertexAttribPointer(lc, 4, gl.FLOAT, false, stride, 20); }
+        if (PL.aPos >= 0) { gl.enableVertexAttribArray(PL.aPos); gl.vertexAttribPointer(PL.aPos, 3, gl.FLOAT, false, stride, 0); }
+        if (PL.aUV >= 0) { gl.enableVertexAttribArray(PL.aUV); gl.vertexAttribPointer(PL.aUV, 2, gl.FLOAT, false, stride, 12); }
+        if (PL.aColor >= 0) { gl.enableVertexAttribArray(PL.aColor); gl.vertexAttribPointer(PL.aColor, 4, gl.FLOAT, false, stride, 20); }
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
@@ -6059,11 +6150,40 @@
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         gl.useProgram(mainProg);
+        _activeProg = mainProg;
       }
     }
-    for (const tc of trafficCars) renderCar(tc, vp);
-    for (const pc of policeCars) renderCar(pc, vp);
-    for (const c of cars) renderCar(c, vp);
+
+    // Frustum + Fog-Distance Culling + Single-Pass Batched Car Shadows
+    let camFwdX = camTarget[0] - camPos[0], camFwdY = camTarget[1] - camPos[1], camFwdZ = camTarget[2] - camPos[2];
+    const camFwdLen = Math.hypot(camFwdX, camFwdY, camFwdZ) || 1;
+    camFwdX /= camFwdLen; camFwdY /= camFwdLen; camFwdZ /= camFwdLen;
+    const maxVisDist = Math.min(620, 2.55 / Math.max(0.0005, tdef.fogDensity));
+    const maxVisDistSq = maxVisDist * maxVisDist;
+
+    _visibleVehicles.length = 0;
+    for (let i = 0; i < trafficCars.length; i++) {
+      const tc = trafficCars[i];
+      if (isObjVisible(tc.pos, camPos[0], camPos[1], camPos[2], camFwdX, camFwdY, camFwdZ, maxVisDistSq, 14)) _visibleVehicles.push(tc);
+    }
+    for (let i = 0; i < policeCars.length; i++) {
+      const pc = policeCars[i];
+      if (isObjVisible(pc.pos, camPos[0], camPos[1], camPos[2], camFwdX, camFwdY, camFwdZ, maxVisDistSq, 10)) _visibleVehicles.push(pc);
+    }
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if (c.isPlayer || isObjVisible(c.pos, camPos[0], camPos[1], camPos[2], camFwdX, camFwdY, camFwdZ, maxVisDistSq, 10)) _visibleVehicles.push(c);
+    }
+
+    if (_visibleVehicles.length > 0 && shadowTex) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      for (let i = 0; i < _visibleVehicles.length; i++) renderCarShadow(_visibleVehicles[i], vp);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
+    }
+    for (let i = 0; i < _visibleVehicles.length; i++) renderCar(_visibleVehicles[i], vp, false, nowMs);
 
     for (let i = debrisList.length - 1; i >= 0; i--) {
       const d = debrisList[i];
@@ -6080,13 +6200,15 @@
         d.vx *= 0.68; d.vz *= 0.68;
         d.vrx *= 0.55; d.vry *= 0.65; d.vrz *= 0.55;
       }
-      const dm = Mat4.create();
-      Mat4.fromTransform(dm, [d.x, d.y, d.z], d.ry, d.rx, d.rz, d.sx, d.sy, d.sz);
-      const dmvp = Mat4.create();
-      Mat4.multiply(dmvp, vp, dm);
+      const ddx = d.x - camPos[0], ddy = d.y - camPos[1], ddz = d.z - camPos[2];
+      if (ddx * ddx + ddy * ddy + ddz * ddz > 48400) continue;
+      if (ddx * camFwdX + ddy * camFwdY + ddz * camFwdZ < -5) continue;
+      _wPosTmp[0] = d.x; _wPosTmp[1] = d.y; _wPosTmp[2] = d.z;
+      Mat4.fromTransform(_mDebrisModel, _wPosTmp, d.ry, d.rx, d.rz, d.sx, d.sy, d.sz);
+      Mat4.multiply(_mDebrisMvp, vp, _mDebrisModel);
       const msh = debrisMeshes[d.kind % debrisMeshes.length];
       if (msh) {
-        drawMesh(msh, dmvp, dm, {
+        drawMesh(msh, _mDebrisMvp, _mDebrisModel, {
           tint: d.col,
           shininess: d.isCarbon ? 70 : 140,
           spec: d.isCarbon ? 0.55 : 1.15,
@@ -6121,22 +6243,21 @@
         const uz = rx * fy - ry * fx;
 
         gl.useProgram(particleProg);
-        gl.uniformMatrix4fv(gl.getUniformLocation(particleProg, 'uVP'), false, vp);
-        gl.uniform3f(gl.getUniformLocation(particleProg, 'uCamPos'), camPos[0], camPos[1], camPos[2]);
-        gl.uniform3fv(gl.getUniformLocation(particleProg, 'uFogColor'), tdef.fogColor);
-        gl.uniform1f(gl.getUniformLocation(particleProg, 'uFogDensity'), tdef.fogDensity);
+        _activeProg = particleProg;
+        const PL = partLocs;
+        gl.uniformMatrix4fv(PL.uVP, false, vp);
+        gl.uniform3f(PL.uCamPos, camPos[0], camPos[1], camPos[2]);
+        gl.uniform3fv(PL.uFogColor, tdef.fogColor);
+        gl.uniform1f(PL.uFogDensity, tdef.fogDensity);
         gl.activeTexture(gl.TEXTURE0);
-        gl.uniform1i(gl.getUniformLocation(particleProg, 'uTex'), 0);
+        gl.uniform1i(PL.uTex, 0);
 
         gl.bindBuffer(gl.ARRAY_BUFFER, particleVBO);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, particleIBO);
         const stride = 36;
-        const locPos = gl.getAttribLocation(particleProg, 'aPos');
-        const locUV  = gl.getAttribLocation(particleProg, 'aUV');
-        const locCol = gl.getAttribLocation(particleProg, 'aColor');
-        if (locPos >= 0) { gl.enableVertexAttribArray(locPos); gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, stride, 0); }
-        if (locUV  >= 0) { gl.enableVertexAttribArray(locUV);  gl.vertexAttribPointer(locUV,  2, gl.FLOAT, false, stride, 12); }
-        if (locCol >= 0) { gl.enableVertexAttribArray(locCol); gl.vertexAttribPointer(locCol, 4, gl.FLOAT, false, stride, 20); }
+        if (PL.aPos >= 0) { gl.enableVertexAttribArray(PL.aPos); gl.vertexAttribPointer(PL.aPos, 3, gl.FLOAT, false, stride, 0); }
+        if (PL.aUV  >= 0) { gl.enableVertexAttribArray(PL.aUV);  gl.vertexAttribPointer(PL.aUV,  2, gl.FLOAT, false, stride, 12); }
+        if (PL.aColor >= 0) { gl.enableVertexAttribArray(PL.aColor); gl.vertexAttribPointer(PL.aColor, 4, gl.FLOAT, false, stride, 20); }
 
         gl.enable(gl.BLEND);
         gl.depthMask(false);
@@ -6186,7 +6307,7 @@
           }
           if (count > 0) {
             gl.bindTexture(gl.TEXTURE_2D, tex);
-            gl.uniform1f(gl.getUniformLocation(particleProg, 'uAdditive'), isAdd ? 1.0 : 0.0);
+            gl.uniform1f(PL.uAdditive, isAdd ? 1.0 : 0.0);
             gl.blendFunc(gl.SRC_ALPHA, isAdd ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, particleBatchData.subarray(0, count * 36));
             gl.drawElements(gl.TRIANGLES, count * 6, gl.UNSIGNED_SHORT, 0);
@@ -6202,8 +6323,11 @@
       }
     }
 
-    speedCtx.clearRect(0, 0, speedCanvas.width, speedCanvas.height);
     const w2d = speedCanvas.width, h2d = speedCanvas.height;
+    if (_speedCanvasDirty) {
+      speedCtx.clearRect(0, 0, w2d, h2d);
+      _speedCanvasDirty = false;
+    }
     const cx = w2d * 0.5, cy = h2d * 0.48;
     const maxR = Math.hypot(cx, cy);
     const speedKmh = player.speed * 3.6;
@@ -6213,6 +6337,7 @@
 
     if (fxAlpha > 0.04) {
       // 1. Subtle peripheral chromatic/electric-blue vignette glow during Nitro
+      _speedCanvasDirty = true;
       if (boostIntensity > 0.05) {
         const vig = speedCtx.createRadialGradient(cx, cy, maxR * 0.42, cx, cy, maxR * 1.02);
         vig.addColorStop(0.0, 'rgba(0, 180, 255, 0)');
@@ -6270,6 +6395,7 @@
       const isSnow = tdef.weather === 'snowing';
       const windNorm = tdef.weather === 'storm' ? -0.18 : (tdef.weather === 'rain' ? -0.05 : -0.03);
       const steerShift = -(player.steerAngle || 0) * 0.12 * spdNorm;
+      _speedCanvasDirty = true;
       const baseRgb = tdef.theme === 'night' ? '175, 210, 245' : '225, 238, 250';
 
       for (const d of window._wDrops) {
@@ -6290,11 +6416,8 @@
         } else {
           const len = (14 + d.z * 20) * (1.0 + spdNorm * 0.45);
           const dx = (windNorm + steerShift) * len * 1.4;
-          const g = speedCtx.createLinearGradient(px - dx, py - len, px, py);
-          const a = ((0.08 + d.z * 0.18) * window._weatherVis).toFixed(3);
-          g.addColorStop(0.0, `rgba(${baseRgb}, 0)`);
-          g.addColorStop(1.0, `rgba(${baseRgb}, ${a})`);
-          speedCtx.strokeStyle = g;
+          const a = ((0.07 + d.z * 0.16) * window._weatherVis).toFixed(3);
+          speedCtx.strokeStyle = `rgba(${baseRgb}, ${a})`;
           speedCtx.lineWidth = 0.45 + d.z * 0.45;
           speedCtx.beginPath();
           speedCtx.moveTo(px - dx, py - len);
@@ -6303,6 +6426,7 @@
         }
       }
       if (tdef.weather === 'storm' && window._lightning > 0.15) {
+        _speedCanvasDirty = true;
         speedCtx.fillStyle = `rgba(210, 230, 255, ${(window._lightning * 0.16).toFixed(3)})`;
         speedCtx.fillRect(0, 0, w2d, h2d);
       }
@@ -6329,72 +6453,103 @@
     });
   }
 
+  let _minimapBg = null, _minimapTrackId = null, _mmMinX = 0, _mmMinZ = 0, _mmScale = 1, _mmPad = 14;
+  const _hudCache = {};
+
   function updateHUD() {
     const player = cars[cars.length - 1];
     const sorted = sortStandings(cars);
     const rank = sorted.indexOf(player) + 1;
 
-    document.getElementById('hudPos').innerHTML = `${rank}<span> / ${cars.length}</span>`;
-    document.getElementById('hudLap').textContent = `LAP ${Math.min(player.lap, currentTrack.def.laps)} / ${currentTrack.def.laps}`;
+    if (_hudCache.rank !== rank || _hudCache.carCount !== cars.length) {
+      _hudCache.rank = rank; _hudCache.carCount = cars.length;
+      document.getElementById('hudPos').innerHTML = `${rank}<span> / ${cars.length}</span>`;
+    }
+    const lapStr = `LAP ${Math.min(player.lap, currentTrack.def.laps)} / ${currentTrack.def.laps}`;
+    if (_hudCache.lapStr !== lapStr) {
+      _hudCache.lapStr = lapStr;
+      document.getElementById('hudLap').textContent = lapStr;
+    }
     document.getElementById('hudTimer').textContent = fmtTime(raceTime);
-    document.getElementById('hudBestLap').textContent = `最佳: ${fmtTime(player.bestLap)}`;
+    if (_hudCache.bestLap !== player.bestLap) {
+      _hudCache.bestLap = player.bestLap;
+      document.getElementById('hudBestLap').textContent = `最佳: ${fmtTime(player.bestLap)}`;
+    }
 
     const kmh = Math.round(player.speed * 3.6);
-    document.getElementById('hudSpeed').textContent = kmh;
-    document.getElementById('hudGear').textContent = player.gear;
-    document.getElementById('hudRpmText').textContent = Math.round(1000 + player.rpm * 7500);
-    document.getElementById('hudRpmBar').style.width = `${Math.round(player.rpm * 100)}%`;
+    if (_hudCache.kmh !== kmh) { _hudCache.kmh = kmh; document.getElementById('hudSpeed').textContent = kmh; }
+    if (_hudCache.gear !== player.gear) { _hudCache.gear = player.gear; document.getElementById('hudGear').textContent = player.gear; }
+    const rpmVal = Math.round(1000 + player.rpm * 7500);
+    const rpmPct = Math.round(player.rpm * 100);
+    if (_hudCache.rpmVal !== rpmVal) { _hudCache.rpmVal = rpmVal; document.getElementById('hudRpmText').textContent = rpmVal; }
+    if (_hudCache.rpmPct !== rpmPct) { _hudCache.rpmPct = rpmPct; document.getElementById('hudRpmBar').style.width = `${rpmPct}%`; }
 
     const maxNitro = getCarSpecs().nitroCap;
-    document.getElementById('hudNitroText').textContent = `${Math.round((player.nitro / maxNitro) * 100)}%`;
-    document.getElementById('hudNitroBar').style.width = `${Math.round((player.nitro / maxNitro) * 100)}%`;
-    document.getElementById('hudWasmTelem').textContent = `DF: ${player.downforce.toFixed(1)}kN | GRIP: ${Math.round(player.grip * 100)}%`;
-    const dmgEl = document.getElementById('hudDmgTelem');
+    const nitroPct = Math.round((player.nitro / maxNitro) * 100);
+    if (_hudCache.nitroPct !== nitroPct) {
+      _hudCache.nitroPct = nitroPct;
+      document.getElementById('hudNitroText').textContent = `${nitroPct}%`;
+      document.getElementById('hudNitroBar').style.width = `${nitroPct}%`;
+    }
+    const wasmStr = `DF: ${player.downforce.toFixed(1)}kN | GRIP: ${Math.round(player.grip * 100)}%`;
+    if (_hudCache.wasmStr !== wasmStr) { _hudCache.wasmStr = wasmStr; document.getElementById('hudWasmTelem').textContent = wasmStr; }
+
     const dmgVal = Math.round(player.damage);
-    dmgEl.textContent = player.stalled ? '💀 引擎死火 (100%)' : `車損: ${dmgVal}%`;
-    dmgEl.style.color = dmgVal >= 75 ? '#ff2a4b' : (dmgVal >= 35 ? '#ffd000' : '#00e676');
+    if (_hudCache.dmgVal !== dmgVal || _hudCache.stalled !== player.stalled) {
+      _hudCache.dmgVal = dmgVal; _hudCache.stalled = player.stalled;
+      const dmgEl = document.getElementById('hudDmgTelem');
+      dmgEl.textContent = player.stalled ? '💀 引擎死火 (100%)' : `車損: ${dmgVal}%`;
+      dmgEl.style.color = dmgVal >= 75 ? '#ff2a4b' : (dmgVal >= 35 ? '#ffd000' : '#00e676');
+    }
 
     const mc = document.getElementById('minimapCanvas');
     const ctx = mc.getContext('2d');
+    if (_minimapTrackId !== currentTrack) {
+      _minimapTrackId = currentTrack;
+      if (!_minimapBg) {
+        _minimapBg = document.createElement('canvas');
+        _minimapBg.width = mc.width; _minimapBg.height = mc.height;
+      }
+      const bctx = _minimapBg.getContext('2d');
+      bctx.clearRect(0, 0, _minimapBg.width, _minimapBg.height);
+      let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
+      for (const nd of currentTrack.nodes) {
+        if (nd.pos[0] < minX) minX = nd.pos[0]; if (nd.pos[0] > maxX) maxX = nd.pos[0];
+        if (nd.pos[2] < minZ) minZ = nd.pos[2]; if (nd.pos[2] > maxZ) maxZ = nd.pos[2];
+      }
+      _mmMinX = minX; _mmMinZ = minZ;
+      const span = Math.max(maxX - minX, maxZ - minZ) || 1;
+      _mmPad = 14; _mmScale = (_minimapBg.width - _mmPad * 2) / span;
+
+      bctx.strokeStyle = 'rgba(255,255,255,0.35)';
+      bctx.lineWidth = 4;
+      bctx.beginPath();
+      currentTrack.nodes.forEach((nd, i) => {
+        const mx = _mmPad + (nd.pos[0] - _mmMinX) * _mmScale;
+        const mz = _mmPad + (nd.pos[2] - _mmMinZ) * _mmScale;
+        if (i === 0) bctx.moveTo(mx, mz); else bctx.lineTo(mx, mz);
+      });
+      bctx.closePath(); bctx.stroke();
+
+      const sf0 = currentTrack.nodes[0];
+      if (sf0) {
+        const sx = _mmPad + (sf0.pos[0] - _mmMinX) * _mmScale;
+        const sz = _mmPad + (sf0.pos[2] - _mmMinZ) * _mmScale;
+        const rx = sf0.right[0] * 6.5, rz = sf0.right[2] * 6.5;
+        bctx.strokeStyle = '#ffd000';
+        bctx.lineWidth = 4.2;
+        bctx.beginPath(); bctx.moveTo(sx - rx, sz - rz); bctx.lineTo(sx + rx, sz + rz); bctx.stroke();
+        bctx.strokeStyle = '#ffffff';
+        bctx.lineWidth = 2.0;
+        bctx.setLineDash([2.5, 2.5]);
+        bctx.beginPath(); bctx.moveTo(sx - rx, sz - rz); bctx.lineTo(sx + rx, sz + rz); bctx.stroke();
+        bctx.setLineDash([]);
+      }
+    }
+
     ctx.clearRect(0, 0, mc.width, mc.height);
-    let minX=1e9, maxX=-1e9, minZ=1e9, maxZ=-1e9;
-    for (const nd of currentTrack.nodes) {
-      if (nd.pos[0]<minX) minX=nd.pos[0]; if (nd.pos[0]>maxX) maxX=nd.pos[0];
-      if (nd.pos[2]<minZ) minZ=nd.pos[2]; if (nd.pos[2]>maxZ) maxZ=nd.pos[2];
-    }
-    const span = Math.max(maxX-minX, maxZ-minZ) || 1;
-    const pad = 14, scale = (mc.width - pad*2) / span;
-    const toMap = (x, z) => [pad + (x - minX)*scale, pad + (z - minZ)*scale];
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    currentTrack.nodes.forEach((nd, i) => {
-      const [mx, mz] = toMap(nd.pos[0], nd.pos[2]);
-      if (i===0) ctx.moveTo(mx, mz); else ctx.lineTo(mx, mz);
-    });
-    ctx.closePath(); ctx.stroke();
-
-    // Start/Finish Checkered Line Marker on Minimap
-    const sf0 = currentTrack.nodes[0];
-    if (sf0) {
-      const [sx, sz] = toMap(sf0.pos[0], sf0.pos[2]);
-      const rx = sf0.right[0] * 6.5, rz = sf0.right[2] * 6.5;
-      ctx.strokeStyle = '#ffd000';
-      ctx.lineWidth = 4.2;
-      ctx.beginPath();
-      ctx.moveTo(sx - rx, sz - rz);
-      ctx.lineTo(sx + rx, sz + rz);
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.0;
-      ctx.setLineDash([2.5, 2.5]);
-      ctx.beginPath();
-      ctx.moveTo(sx - rx, sz - rz);
-      ctx.lineTo(sx + rx, sz + rz);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
+    ctx.drawImage(_minimapBg, 0, 0);
+    const toMap = (x, z) => [_mmPad + (x - _mmMinX) * _mmScale, _mmPad + (z - _mmMinZ) * _mmScale];
 
     for (const tc of trafficCars) {
       const [mx, mz] = toMap(tc.pos[0], tc.pos[2]);
@@ -6624,13 +6779,30 @@
   // =========================================================================
   // 12. GYROSCOPE & TOUCH CONTROLS
   // =========================================================================
+  function getScreenAngle() {
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+      return window.screen.orientation.angle;
+    }
+    return typeof window.orientation === 'number' ? window.orientation : (window.innerWidth > window.innerHeight ? 90 : 0);
+  }
+
   function handleOrientation(e) {
     if (e.gamma === null && e.beta === null) return;
-    const isLandscape = window.innerWidth > window.innerHeight;
-    const raw = isLandscape ? (e.beta || 0) : (e.gamma || 0);
+    gyro.hasData = true;
+    if (gyro.watchdog) { clearTimeout(gyro.watchdog); gyro.watchdog = null; }
+
+    const angle = ((getScreenAngle() % 360) + 360) % 360;
+    let raw = 0;
+    if (angle === 90) raw = (e.beta || 0);
+    else if (angle === 270) raw = -(e.beta || 0);
+    else if (angle === 180) raw = -(e.gamma || 0);
+    else raw = (e.gamma || 0);
+
     gyro.rawGamma = raw;
     if (!gyro.active) { gyro.zeroOffset = raw; gyro.active = true; }
     let delta = raw - gyro.zeroOffset;
+    while (delta > 180) delta -= 360;
+    while (delta < -180) delta += 360;
     if (Math.abs(delta) < state.gyroDead) delta = 0;
     else delta -= Math.sign(delta) * state.gyroDead;
 
@@ -6645,27 +6817,82 @@
     if (hDeg) hDeg.textContent = `${Math.round(delta)}°`;
   }
 
-  function enableGyro() {
-    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-      DeviceOrientationEvent.requestPermission().then(res => {
-        if (res === 'granted') {
-          window.addEventListener('deviceorientation', handleOrientation);
-          gyro.enabled = true; state.steerMode = 'gyro'; saveState();
-          document.getElementById('gyroStatusText').textContent = '狀態：已授權並啟動陀螺儀！';
-          toast('陀螺儀已啟動');
-          refreshMenuUI();
-        } else {
-          toast('陀螺儀權限被拒絕');
-        }
-      }).catch(() => toast('裝置不支援陀螺儀授權'));
-    } else if ('DeviceOrientationEvent' in window) {
+  function attachGyroListener(silent = false) {
+    if (!gyro.listenerAttached) {
       window.addEventListener('deviceorientation', handleOrientation);
-      gyro.enabled = true; state.steerMode = 'gyro'; saveState();
-      document.getElementById('gyroStatusText').textContent = '狀態：已啟動陀螺儀（請傾斜裝置測試）';
-      toast('陀螺儀已啟動');
+      gyro.listenerAttached = true;
+    }
+    gyro.enabled = true;
+    gyro.active = false;
+    gyro.hasData = false;
+    state.steerMode = 'gyro';
+    saveState();
+
+    const stEl = document.getElementById('gyroStatusText');
+    if (stEl) stEl.textContent = '狀態：已啟動陀螺儀（請傾斜裝置測試）';
+    if (!silent) toast('陀螺儀已啟動');
+    refreshMenuUI();
+    updateTouchOverlayVisibility();
+
+    if (gyro.watchdog) clearTimeout(gyro.watchdog);
+    gyro.watchdog = setTimeout(() => {
+      gyro.watchdog = null;
+      if (!gyro.hasData) {
+        gyro.enabled = false;
+        state.steerMode = 'auto';
+        saveState();
+        if (stEl) stEl.textContent = '狀態：未偵測到陀螺儀數據（請確認使用 HTTPS 或裝置支援）';
+        if (!silent) toast('未偵測到陀螺儀數據，已切換回觸控按鍵');
+        refreshMenuUI();
+        updateTouchOverlayVisibility();
+      }
+    }, 1400);
+  }
+
+  function enableGyro(silent = false) {
+    const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    const stEl = document.getElementById('gyroStatusText');
+    if (!window.isSecureContext && !isLocal) {
+      const msg = '狀態：無法啟用，陀螺儀必須在 HTTPS 網址下運行（不可用 file:// 或 http://）';
+      if (stEl) stEl.textContent = msg;
+      if (!silent) toast('陀螺儀需要 HTTPS 網址才能啟用');
+      state.steerMode = 'auto';
+      gyro.enabled = false;
+      saveState();
       refreshMenuUI();
+      return Promise.resolve(false);
+    }
+
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      return DeviceOrientationEvent.requestPermission().then(res => {
+        if (res === 'granted') {
+          attachGyroListener(silent);
+          return true;
+        } else {
+          if (stEl) stEl.textContent = '狀態：權限被拒絕（請關閉分頁/PWA 重開再試）';
+          if (!silent) toast('陀螺儀權限被拒絕');
+          state.steerMode = 'auto';
+          gyro.enabled = false;
+          saveState();
+          refreshMenuUI();
+          return false;
+        }
+      }).catch(() => {
+        if (stEl) stEl.textContent = '狀態：授權失敗（請確認為 HTTPS 且經由點擊觸發）';
+        if (!silent) toast('陀螺儀授權失敗，請確認使用 HTTPS');
+        state.steerMode = 'auto';
+        gyro.enabled = false;
+        saveState();
+        refreshMenuUI();
+        return false;
+      });
+    } else if ('DeviceOrientationEvent' in window) {
+      attachGyroListener(silent);
+      return Promise.resolve(true);
     } else {
-      toast('此瀏覽器不支援陀螺儀感測器');
+      if (stEl) stEl.textContent = '狀態：此瀏覽器不支援陀螺儀感測器';
+      if (!silent) toast('此瀏覽器不支援陀螺儀感測器');
+      return Promise.resolve(false);
     }
   }
 
@@ -7036,7 +7263,7 @@
     document.getElementById('gyroDeadVal').textContent = `${state.gyroDead}°`;
     saveState();
   };
-  document.getElementById('btnEnableGyro').onclick = enableGyro;
+  document.getElementById('btnEnableGyro').onclick = () => enableGyro(false);
   document.getElementById('btnCalibGyro').onclick = calibrateGyro;
   document.getElementById('btnHudGyroCalib').onclick = calibrateGyro;
 
@@ -7062,12 +7289,19 @@
   };
 
   document.getElementById('btnStartRace').onclick = () => {
-    if (state.selectedMode === 'champ') {
-      state.champState = { round: 0, scores: {} };
+    const launch = () => {
+      if (state.selectedMode === 'champ') {
+        state.champState = { round: 0, scores: {} };
+      } else {
+        state.champState = null;
+      }
+      startRace(activeTrackDef);
+    };
+    if (state.steerMode === 'gyro' && !gyro.enabled) {
+      enableGyro(false).then(() => launch());
     } else {
-      state.champState = null;
+      launch();
     }
-    startRace(activeTrackDef);
   };
 
   // =========================================================================
@@ -7120,39 +7354,17 @@
   }
 
   window.onload = () => {
+    if (state.steerMode === 'gyro') {
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const stEl = document.getElementById('gyroStatusText');
+        if (stEl) stEl.textContent = '狀態：iOS 重開後需點擊「啟用陀螺儀」或「立即出賽」重新授權';
+      } else {
+        enableGyro(true);
+      }
+    }
     refreshMenuUI();
     requestAnimationFrame(mainLoop);
   };
-})();
-</script>
-<script>
-(() => {
-  'use strict';
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
-    });
-  }
-  let deferredPrompt = null;
-  const installBtn = document.getElementById('btnInstallPwa');
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredPrompt = e;
-    if (installBtn) installBtn.classList.remove('hidden');
-  });
-  if (installBtn) {
-    installBtn.addEventListener('click', async () => {
-      if (!deferredPrompt) return;
-      deferredPrompt.prompt();
-      try { await deferredPrompt.userChoice; } catch (_) {}
-      deferredPrompt = null;
-      installBtn.classList.add('hidden');
-    });
-  }
-  window.addEventListener('appinstalled', () => {
-    deferredPrompt = null;
-    if (installBtn) installBtn.classList.add('hidden');
-  });
 })();
 </script>
 </body>
